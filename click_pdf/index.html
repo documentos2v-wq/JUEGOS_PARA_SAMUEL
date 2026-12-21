@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html>
+<body style="margin:0;background:#111;">
+  <div id="wrap" style="position:relative;display:inline-block;cursor:crosshair;">
+    <img id="img" style="display:block;max-width:100%;height:auto;user-select:none;-webkit-user-drag:none;" />
+    <div id="box" style="position:absolute;border:2px solid #e11d48;background:rgba(225,29,72,0.18);display:none;pointer-events:none;"></div>
+  </div>
+  <script>
+    function send(data) {
+      window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setComponentValue", value: data }, "*");
+    }
+    window.addEventListener("message", (e) => {
+      const d = e.data;
+      if (d.type !== "streamlit:render") return;
+      const img = document.getElementById("img");
+      if (d.args.src && img.src !== d.args.src) img.src = d.args.src;
+      window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: document.body.scrollHeight + 12 }, "*");
+    });
+
+    const wrap = document.getElementById("wrap");
+    const box = document.getElementById("box");
+    const img = document.getElementById("img");
+    let start = null;
+
+    wrap.addEventListener("mousedown", (ev) => {
+      const r = img.getBoundingClientRect();
+      start = { x: (ev.clientX - r.left) / r.width, y: (ev.clientY - r.top) / r.height };
+      box.style.display = "block";
+      box.style.left = (start.x * 100) + "%";
+      box.style.top = (start.y * 100) + "%";
+      box.style.width = "0%";
+      box.style.height = "0%";
+    });
+
+    window.addEventListener("mousemove", (ev) => {
+      if (!start) return;
+      const r = img.getBoundingClientRect();
+      const cx = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+      const cy = Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height));
+      box.style.left = (Math.min(start.x, cx) * 100) + "%";
+      box.style.top = (Math.min(start.y, cy) * 100) + "%";
+      box.style.width = (Math.abs(cx - start.x) * 100) + "%";
+      box.style.height = (Math.abs(cy - start.y) * 100) + "%";
+    });
+
+    window.addEventListener("mouseup", (ev) => {
+      if (!start) return;
+      const r = img.getBoundingClientRect();
+      const cx = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+      const cy = Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height));
+      const x0 = Math.min(start.x, cx), y0 = Math.min(start.y, cy);
+      const w = Math.max(0.02, Math.abs(cx - start.x));
+      const h = Math.max(0.02, Math.abs(cy - start.y));
+      start = null;
+      send({ x: x0, y: y0, w, h });
+    });
+
+    window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:componentReady", apiVersion: 1 }, "*");
+  </script>
+</body>
+</html>
