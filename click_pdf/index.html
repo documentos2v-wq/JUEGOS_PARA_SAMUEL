@@ -2,9 +2,12 @@
 <html>
 <body style="margin:0;background:#1f2937;color:#fff;font-family:sans-serif;">
   <div id="scroller" style="width:100%;max-height:76vh;overflow:auto;padding:12px;box-sizing:border-box;">
-    <div id="wrap" style="position:relative;display:inline-block;cursor:crosshair;transform-origin:top left;">
+    <div id="wrap" style="position:relative;display:inline-block;cursor:crosshair;">
       <img id="img" style="display:block;height:auto;user-select:none;-webkit-user-drag:none;" />
-      <div id="box" style="position:absolute;border:2px solid #ef4444;background:rgba(239,68,68,0.20);display:none;pointer-events:none;"></div>
+      <div id="box" style="position:absolute;border:2px solid #ea580c;background:rgba(255,255,255,0.88);display:none;box-sizing:border-box;">
+        <input id="inlineInput" type="text"
+          style="width:100%;height:100%;border:none;outline:none;background:transparent;color:#000;font-family:'Times New Roman',serif;font-size:12px;padding:0 2px;box-sizing:border-box;" />
+      </div>
     </div>
   </div>
   <script>
@@ -13,30 +16,34 @@
     }
     const wrap = document.getElementById("wrap");
     const box = document.getElementById("box");
+    const input = document.getElementById("inlineInput");
     const img = document.getElementById("img");
     let currentScale = 1;
+    let lastSel = null;
 
     window.addEventListener("message", (e) => {
       const d = e.data;
       if (d.type !== "streamlit:render") return;
       if (d.args.src && img.src !== d.args.src) img.src = d.args.src;
       currentScale = d.args.scale || 1;
-      img.style.width = Math.round((d.args.baseWidth || 900) * currentScale) + "px";
-      window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: 640 }, "*");
+      img.style.width = Math.round((d.args.baseWidth || 950) * currentScale) + "px";
+      if (typeof d.args.fontSize === "number") {
+        input.style.fontSize = Math.max(9, Math.round(d.args.fontSize * currentScale)) + "px";
+      }
+      window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: 650 }, "*");
     });
 
     let start = null;
     wrap.addEventListener("mousedown", (ev) => {
+      if (ev.target === input) return;
       const r = img.getBoundingClientRect();
-      start = {
-        x: (ev.clientX - r.left) / r.width,
-        y: (ev.clientY - r.top) / r.height
-      };
+      start = { x: (ev.clientX - r.left) / r.width, y: (ev.clientY - r.top) / r.height };
       box.style.display = "block";
       box.style.left = (start.x * 100) + "%";
       box.style.top = (start.y * 100) + "%";
       box.style.width = "0%";
       box.style.height = "0%";
+      input.value = "";
     });
 
     window.addEventListener("mousemove", (ev) => {
@@ -57,10 +64,24 @@
       const cy = Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height));
       const x = Math.min(start.x, cx);
       const y = Math.min(start.y, cy);
-      const w = Math.max(0.015, Math.abs(cx - start.x));
+      const w = Math.max(0.02, Math.abs(cx - start.x));
       const h = Math.max(0.015, Math.abs(cy - start.y));
       start = null;
-      send({ x, y, w, h });
+      lastSel = { x, y, w, h, text: "" };
+      input.focus();
+      send(lastSel);
+    });
+
+    input.addEventListener("input", () => {
+      if (!lastSel) return;
+      lastSel = { ...lastSel, text: input.value };
+      send(lastSel);
+    });
+
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" && lastSel) {
+        send({ ...lastSel, text: input.value, commit: true });
+      }
     });
 
     window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:componentReady", apiVersion: 1 }, "*");
